@@ -30,7 +30,8 @@ allowed_origins = os.getenv("ATAMS_CORS_ORIGINS", "http://localhost:3000,http://
 CORS(app, resources={r"/api/*": {"origins": [v.strip() for v in allowed_origins.split(",") if v.strip()]}, r"/video_feed": {"origins": [v.strip() for v in allowed_origins.split(",") if v.strip()]}})
 sock = Sock(app)
 
-from recognition_service import RecognitionService  # noqa: E402
+from recognition_service import RecognitionService 
+from storage_sync import download_data, upload_data# noqa: E402
 
 _service = None
 _service_error = None
@@ -64,11 +65,19 @@ def get_service():
     with _service_lock:
         if _service is None and _service_error is None:
             try:
-                _service = RecognitionService(camera_index=int(os.getenv("ATAMS_CAMERA_INDEX", "0")))
+                # Download shared registration data before loading the model.
+                download_data()
+
+                _service = RecognitionService(
+                    camera_index=int(os.getenv("ATAMS_CAMERA_INDEX", "0"))
+                )
+
                 if os.getenv("ATAMS_START_CAMERA", "1").lower() in ("1", "true", "yes"):
                     _service.start()
+
             except Exception as exc:
                 _service_error = str(exc)
+
         return _service
 
 
@@ -261,12 +270,20 @@ def create_user():
             user_ids[uid] = label
             faces_all.extend(current)
             labels_all.extend([label] * len(current))
-    if not faces_all:
-        return jsonify({"error": "No usable face images were found for training."}), 500
+        if not faces_all:
+           return jsonify({"error": "No usable face images were found for training."}), 500
+
     recognizer = cv2.face.LBPHFaceRecognizer_create()
     recognizer.train(faces_all, np.asarray(labels_all, dtype=np.int32))
     recognizer.save(str(MODELS / "face_model.yml"))
     write_json_atomic(MODELS / "user_ids.json", user_ids)
+
+    try:
+        upload_data()
+    except Exception as exc:
+        return jsonify({
+            "error": f"Registration saved locally, but Supabase sync failed: {exc}"
+        }), 503
 
     global _service, _service_error
     try:
