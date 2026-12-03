@@ -99,6 +99,46 @@ export const atamsApi = {
     }
   },
 
+  async processRecognitionFrame(
+    sessionId: string,
+    frame: Blob
+  ): Promise<{
+    ok: boolean;
+    faceDetected?: boolean;
+    authorized?: boolean;
+    status?: string;
+    personName?: string;
+    userId?: string | null;
+    confidence?: number;
+    error?: string;
+  }> {
+    try {
+      const formData = new FormData();
+      formData.append('sessionId', sessionId);
+      formData.append('frame', frame, 'camera-frame.jpg');
+
+      const res = await fetchWithTimeout(
+        `${getApiBaseUrl()}/api/recognition/frame`,
+        { method: 'POST', body: formData },
+        10000
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        return { ok: false, error: data.error ?? `HTTP ${res.status}` };
+      }
+
+      return { ok: true, ...data };
+    } catch {
+      return {
+        ok: false,
+        error: 'Could not connect to the recognition backend.',
+      };
+    }
+  },
+
+
   async getUsers(): Promise<{ connected: boolean; users: RegisteredUser[] }> {
     try {
       const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/users`);

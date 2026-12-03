@@ -384,9 +384,45 @@ def recognition_socket(ws):
         time.sleep(1)
 
 
-@app.errorhandler(413)
-def too_large(_error):
-    return jsonify({"error": "Upload exceeds the 8 MB limit."}), 413
+
+@app.post("/api/recognition/frame")
+def browser_recognition_frame():
+    import cv2
+    import numpy as np
+
+    service = get_service()
+    if not service:
+        return jsonify({"error": _service_error or "Recognition service unavailable."}), 503
+
+    session_id = request.form.get("sessionId", "").strip()
+    uploaded_frame = request.files.get("frame")
+
+    if not session_id or not uploaded_frame:
+        return jsonify({"error": "Session ID and camera frame are required."}), 400
+
+    raw = np.frombuffer(uploaded_frame.read(), dtype=np.uint8)
+    frame = cv2.imdecode(raw, cv2.IMREAD_COLOR)
+
+    if frame is None:
+        return jsonify({"error": "Invalid camera frame."}), 400
+
+    try:
+        result = service.process_browser_frame(session_id, frame)
+        return jsonify(result)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
+
+
+@app.post("/api/recognition/session/end")
+def end_browser_recognition_session():
+    service = get_service()
+    session_id = request.form.get("sessionId", "").strip()
+
+    if service and session_id:
+        service.end_browser_session(session_id)
+
+    return jsonify({"ok": True})
+
 
 
 if __name__ == "__main__":

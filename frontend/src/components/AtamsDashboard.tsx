@@ -96,6 +96,11 @@ export function AtamsDashboard({
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const [isLocalCameraOn, setIsLocalCameraOn] = useState(false);
+  const [browserRecognitionStatus, setBrowserRecognitionStatus] =
+  useState('Waiting for camera...');
+const recognitionSessionIdRef = useRef(
+  `browser-${Date.now()}-${Math.random().toString(36).slice(2)}`
+);
   const [localCameraError, setLocalCameraError] = useState<string | null>(null);
 
   // User Registration Form State
@@ -232,7 +237,68 @@ export function AtamsDashboard({
       localVideoRef.current.srcObject = localStreamRef.current;
     }
   }, [isLocalCameraOn, activeSection]);
+useEffect(() => {
+  if (!isLocalCameraOn) return;
 
+  let stopped = false;
+  let busy = false;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 480;
+
+  const context = canvas.getContext('2d');
+
+  const sendFrame = async () => {
+    const video = localVideoRef.current;
+
+    if (stopped || busy || !video || !context || video.readyState < 2) {
+      return;
+    }
+
+    busy = true;
+
+    try {
+      context.drawImage(video, 0, 0, 640, 480);
+
+      const frame = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob(resolve, 'image/jpeg', 0.75);
+      });
+
+      if (!frame || stopped) return;
+
+      const result = await atamsApi.processRecognitionFrame(
+        recognitionSessionIdRef.current,
+        frame
+      );
+
+      if (stopped) return;
+
+      if (!result.ok) {
+        setBrowserRecognitionStatus(result.error ?? 'Backend connection error');
+      } else if (!result.faceDetected) {
+        setBrowserRecognitionStatus('No face detected');
+      } else {
+        setBrowserRecognitionStatus(
+          result.authorized ? 'ACCESS ALLOWED' : 'ACCESS DENIED'
+        );
+      }
+    } catch {
+      setBrowserRecognitionStatus('Recognition error');
+    } finally {
+      busy = false;
+    }
+  };
+
+  const timer = window.setInterval(() => {
+    void sendFrame();
+  }, 700);
+
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+  };
+}, [isLocalCameraOn]);
   const handlePhotoChange = (file: File | null) => {
     setPhotoFile(file);
     if (photoPreview) {
@@ -833,6 +899,12 @@ export function AtamsDashboard({
                       className="px-4 py-2 rounded-lg bg-[#151D29] border border-[#263244] text-xs font-semibold uppercase tracking-wider text-[#F5F7FA] hover:border-[#3B82F6] hover:bg-[#1A2433] transition-colors cursor-pointer"
                     >
                       Open Live Monitoring
+                      <div className="rounded-lg border p-4 text-center">
+  <p className="text-sm text-muted-foreground">Recognition Result</p>
+  <p className="mt-2 text-xl font-bold">
+    {browserRecognitionStatus}
+  </p>
+</div>
                     </button>
                   </div>
                 </div>
