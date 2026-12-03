@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Node
+node_modules/
+dist/
+
+# Environment variables
+.env
+.env.*
+
+# Logs and temporary files
+*.log
+logs/
+# Face recognition data - keep private
+backend/dataset/
+backend/models/
+
+# Private access records
+backend/logs/
+*.log
+
+# Environment files
+.env
+.env.*

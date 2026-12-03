@@ -1,0 +1,6 @@
+{
+  "name": "ATAMS — Smart Access Management System",
+  "description": "AI-powered smart access management system that recognizes authorized users, monitors entry activity, and protects restricted spaces in real time.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
